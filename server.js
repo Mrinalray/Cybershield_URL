@@ -1,6 +1,7 @@
 const express  = require('express');
 const cors     = require('cors');
 const dotenv   = require('dotenv');
+const { runScamWorkerTask } = require('./scamWorker');
 dotenv.config();
 
 console.log("API_KEY:", process.env.API_KEY);
@@ -137,16 +138,13 @@ app.post('/api/scam-detect', async (req, res) => {
   "actionableAdvice": "<1-2 sentence concrete advice for the user>"
 }`;
 
-  const conversationMessages = [];
-  if (history && Array.isArray(history)) {
-    history.forEach(turn => {
-      if (turn.role === 'user')  conversationMessages.push({ role: 'user',  parts: [{ text: turn.text }] });
-      if (turn.role === 'model') conversationMessages.push({ role: 'model', parts: [{ text: turn.text }] });
-    });
-  }
-  conversationMessages.push({ role: 'user', parts: [{ text: `Analyze this message:\n\n${message}` }] });
-
   try {
+    const conversationMessages = await runScamWorkerTask({
+      type: 'buildHistory',
+      message,
+      history,
+    });
+
     const response = await fetchWithRetry(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
       {
@@ -168,8 +166,7 @@ app.post('/api/scam-detect', async (req, res) => {
 
     const data     = await response.json();
     const rawText  = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const cleaned  = rawText.replace(/```json|```/g, '').trim();
-    const parsed   = JSON.parse(cleaned);
+    const parsed   = await runScamWorkerTask({ type: 'parseResponse', rawText });
     res.json(parsed);
 
   } catch (err) {
