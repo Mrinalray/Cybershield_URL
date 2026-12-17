@@ -1,6 +1,7 @@
 const express  = require('express');
 const cors     = require('cors');
 const dotenv   = require('dotenv');
+const { validateExternalUrl } = require('./urlValidator');
 dotenv.config();
 
 console.log("API_KEY:", process.env.API_KEY);
@@ -65,8 +66,9 @@ app.post('/check', async (req, res) => {
   const userUrl = req.body.url;
   if (!userUrl) return res.status(400).json({ error: 'No URL provided' });
 
-  try { new URL(userUrl); } catch {
-    return res.status(400).json({ error: 'Invalid URL format' });
+  const validation = validateExternalUrl(userUrl);
+  if (!validation.ok) {
+    return res.status(400).json({ error: validation.error });
   }
 
   if (!SAFE_BROWSING_KEY) {
